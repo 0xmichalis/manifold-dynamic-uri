@@ -3,10 +3,12 @@
 pragma solidity ^0.8.17;
 
 import {IERC721CreatorCore} from "manifoldxyz/creator-core/core/IERC721CreatorCore.sol";
-import {ICreatorExtensionTokenURI} from
-    "manifoldxyz/creator-core/extensions/ICreatorExtensionTokenURI.sol";
-import {IERC721CreatorExtensionApproveTransfer} from
-    "manifoldxyz/creator-core/extensions/ERC721/IERC721CreatorExtensionApproveTransfer.sol";
+import {
+    ICreatorExtensionTokenURI
+} from "manifoldxyz/creator-core/extensions/ICreatorExtensionTokenURI.sol";
+import {
+    IERC721CreatorExtensionApproveTransfer
+} from "manifoldxyz/creator-core/extensions/ERC721/IERC721CreatorExtensionApproveTransfer.sol";
 import {ERC165Checker} from "openzeppelin/utils/introspection/ERC165Checker.sol";
 import {Ownable} from "openzeppelin/access/Ownable.sol";
 import {IERC165} from "openzeppelin/utils/introspection/IERC165.sol";
@@ -44,6 +46,11 @@ contract DynamicTokenURI is
     mapping(address => mapping(uint256 => string)) public metadataStrings;
 
     constructor() Ownable() {}
+
+    /// @notice Ownership cannot be renounced because mint payments go to the owner
+    function renounceOwnership() public pure override {
+        revert("cannot renounce ownership");
+    }
 
     function setExtensionConfig(
         address creatorContract,
@@ -148,15 +155,22 @@ contract DynamicTokenURI is
     /**
      * @dev Called by creator contract to approve a transfer
      */
-    function approveTransfer(address, /* operator */ address from, address to, uint256 tokenId)
+    function approveTransfer(
+        address,
+        /* operator */
+        address from,
+        address to,
+        uint256 tokenId
+    )
         external
         returns (bool)
     {
         uint256 maxSupply = extensionConfigs[msg.sender].maxSupply;
         require(maxSupply != 0, "extension not configured");
 
-        if (from == address(0) || to == address(0)) {
-            // This is a mint or a burn, do nothing
+        if (from == address(0) || to == address(0) || from == to) {
+            // This is a mint, a burn, or a transfer that does not
+            // change the holder, do nothing
             return true;
         }
 
@@ -185,6 +199,14 @@ contract DynamicTokenURI is
         uint256 tokensMinted = creatorsToMinted[creatorContract];
         require(tokensMinted < maxSupply, "mint complete");
 
+        // Count the token before any external call, so that an owner
+        // reentering from the payment cannot exceed maxSupply
+        unchecked {
+            // realistically never overflows
+            ++tokensMinted;
+        }
+        creatorsToMinted[creatorContract] = tokensMinted;
+
         // Transfer mint cost to owner
         if (msg.value != 0) {
             (bool success,) = owner().call{value: msg.value}("");
@@ -192,11 +214,6 @@ contract DynamicTokenURI is
         }
 
         // Mint a token to the caller
-        unchecked {
-            // realistically never overflows
-            ++tokensMinted;
-        }
-        creatorsToMinted[creatorContract] = tokensMinted;
         return IERC721CreatorCore(creatorContract).mintExtension(msg.sender);
     }
 
@@ -214,6 +231,14 @@ contract DynamicTokenURI is
         uint256 tokensMinted = creatorsToMinted[creatorContract];
         require(tokensMinted + count <= maxSupply, "max supply exceeded");
 
+        // Count the tokens before any external call, so that an owner
+        // reentering from the payment cannot exceed maxSupply
+        unchecked {
+            // realistically never overflows
+            tokensMinted += count;
+        }
+        creatorsToMinted[creatorContract] = tokensMinted;
+
         // Transfer mint cost to owner
         if (msg.value != 0) {
             (bool success,) = owner().call{value: msg.value}("");
@@ -221,11 +246,6 @@ contract DynamicTokenURI is
         }
 
         // Mint count tokens to the caller
-        unchecked {
-            // realistically never overflows
-            tokensMinted += count;
-        }
-        creatorsToMinted[creatorContract] = tokensMinted;
         return IERC721CreatorCore(creatorContract).mintExtensionBatch(msg.sender, count);
     }
 }

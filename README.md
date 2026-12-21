@@ -16,13 +16,33 @@ $ forge fmt
 
 ## Deploy
 
-```console
-$ forge create --rpc-url <rpc_url> \
-               --private-key <private_key> \
-               --etherscan-api-key <etherscan_api_key> \
-               -- verify \
-               DynamicTokenURI
+Set `ETHEREUM_RPC_URL` and `ETHERSCAN_API_KEY`, and import the deployer key once
+with `cast wallet import deployer --interactive`.
+
+```sh
+forge script --root . script/DeployDynamicTokenURI.s.sol --rpc-url ethereum --account deployer --broadcast --verify
 ```
+
+After the deployment confirms, generate its public record with the same build:
+
+```sh
+forge script --root . script/DeployDynamicTokenURI.s.sol --sig "record()" --rpc-url ethereum
+```
+
+This read-only step needs no wallet. It reads the latest broadcast file, requires
+a successful receipt and checks the deployment input and the deployed code against
+the current build. Commit the resulting `deployments/<chain-id>/<extension-address>.json`.
+Records describe deployment-time values, including the initial owner. The broadcast
+directory stays local.
+
+| Chain | Extension | Source |
+| --- | --- | --- |
+| Ethereum | [`0x4b2c41c7A8e5Ddf666F08ac5dd4091936A169Aa0`](deployments/1/0x4b2c41c7A8e5Ddf666F08ac5dd4091936A169Aa0.json) | [`35c32db`](https://github.com/0xmichalis/manifold-dynamic-uri/tree/35c32dbfaec14288b39d15b548ed9e00221c651e) |
+
+The Ethereum deployment predates batch minting and the handling of self-transfers,
+owner reentrancy and renounced ownership in the current source.
+
+### Configure the extension
 
 Then call `setExtensionConfig()` to configure the following parameters
 for a creator contract:
@@ -30,6 +50,11 @@ for a creator contract:
 * `maxSupply`: the number of artworks and also the maximum number of tokens
 to be minted by the extension
 * `mintCost`: the cost of minting. Can be zero.
+
+Changing `maxSupply` later moves both limits: lowering it can move tokens back to
+an earlier artwork, and raising it reopens minting and lets finished tokens change
+again. Mint payments go straight to the extension's owner, so an owner that cannot
+receive ETH blocks paid mints.
 
 Once the extension is deployed, it can be registered in the creator contract
 by calling `registerExtension()` in the creator contract.
@@ -47,6 +72,8 @@ By default it is assumed that the metadata directory follows a specific structur
 ```
 eg., the token URI for a token without any transfers will be `${baseURI}1.json`,
 the token URI for a token with a single transfer will be `${baseURI}2.json`, etc.
+Transfers to the current holder do not count, but moves between two wallets of the
+same holder do.
 
 In case the metadata files are not named after numbers indexed from 1 up to the
 maximum supply of artworks, `setTokenURIs()` can be called on the extension to
