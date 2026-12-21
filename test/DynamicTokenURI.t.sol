@@ -3,10 +3,12 @@ pragma solidity ^0.8.10;
 
 import {Test} from "forge-std/Test.sol";
 import {ERC721Creator} from "manifoldxyz/creator-core/ERC721Creator.sol";
-import {ICreatorExtensionTokenURI} from
-    "manifoldxyz/creator-core/extensions/ICreatorExtensionTokenURI.sol";
-import {IERC721CreatorExtensionApproveTransfer} from
-    "manifoldxyz/creator-core/extensions/ERC721/IERC721CreatorExtensionApproveTransfer.sol";
+import {
+    ICreatorExtensionTokenURI
+} from "manifoldxyz/creator-core/extensions/ICreatorExtensionTokenURI.sol";
+import {
+    IERC721CreatorExtensionApproveTransfer
+} from "manifoldxyz/creator-core/extensions/ERC721/IERC721CreatorExtensionApproveTransfer.sol";
 import {ERC165Checker} from "openzeppelin/utils/introspection/ERC165Checker.sol";
 import {Strings} from "openzeppelin/utils/Strings.sol";
 
